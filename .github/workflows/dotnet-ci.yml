@@ -23,6 +23,19 @@ on:
         required: false
         default: 'develop'
         type: string
+    secrets:
+      SERVICE_PRINCIPAL:
+        description: 'Service principal for deployment'
+        required: true
+      OIDC_AWS_ARN:
+        description: 'AWS OIDC role ARN for deployment'
+        required: true
+
+env:
+  LAMBDA_HEADER: 'biblioteca-api-github-actions::biblioteca-api-github-actions_Function::FunctionHandler'
+  LAMBDA_RUNTIME: 'dotnet8'
+
+
 jobs:
   extract-version:
     runs-on: ubuntu-latest
@@ -45,20 +58,26 @@ jobs:
       - name: Muestra version
         run: |
           echo "Version: ${{ needs.extract-version.outputs.app_version }}"
-      
-      - name: Checkout code
-        uses: actions/checkout@v4
-      
-      - name: Install dotnet
-        uses: actions/setup-dotnet@v5
+      - name: Build and Test
+        uses: Linx92/github_actions_template/.github/actions/build-test@main
         with:
-          dotnet-version: ${{ github.event.inputs.dotnetversion || '9.0.x' }}
+          dotnetversion: ${{ inputs.dotnetversion }}
+          buildconfiguration: ${{ inputs.buildconfiguration }}
+          run-tests: true
       
-      - name: Restore
-        run: dotnet restore
+      # - name: Checkout code
+      #   uses: actions/checkout@v4
+      
+      # - name: Install dotnet
+      #   uses: actions/setup-dotnet@v5
+      #   with:
+      #     dotnet-version: ${{ github.event.inputs.dotnetversion || '9.0.x' }}
+      
+      # - name: Restore
+      #   run: dotnet restore
 
-      - name: Build
-        run: dotnet build --configuration ${{inputs.buildconfiguration}} --no-restore
+      # - name: Build
+      #   run: dotnet build --configuration ${{inputs.buildconfiguration}} --no-restore
 
       - name: publish
         run: dotnet publish --configuration ${{inputs.buildconfiguration}} --no-build --output ./publish  
@@ -74,7 +93,16 @@ jobs:
           name: ${{inputs.artifactname}}
           path: ${{inputs.artifactname}}.zip
   
-  deploy:
+  test-job-docker:
+    runs-on: ubuntu-latest
+    needs: build
+    steps:
+      - name: Run docker action
+        uses: docker://alpine:latest
+        with:
+          args: echo "Running tests in a Docker container"
+
+  deploy-azure:
     runs-on: ubuntu-latest
     if: github.ref == 'refs/heads/main' || github.ref == 'refs/heads/master'
     needs: build
@@ -87,8 +115,55 @@ jobs:
         uses: actions/download-artifact@v4
         with:
           name: ${{ inputs.artifactname }}
-
       - name: Mostrar variable
         run: |
+          echo "version en ${{vars.VARIABLE_GITHUB}}"
           echo "Environment: ${{ inputs.environment }}"
-          echo "Version: ${{ vars.VARIABLE_GITHUB }}"
+          echo "Artifact name: ${{ inputs.artifactname }}"
+          echo "Webapp name: ${{ vars.WEBAPP_NAME }}"
+
+      - name: azure login
+        uses: azure/login@v2
+        with:
+          creds: ${{ secrets.SERVICE_PRINCIPAL }}
+      - name: Deploy to Azure Web App
+        uses: azure/webapps-deploy@v3
+        with:
+          app-name: ${{ vars.WEBAPP_NAME }}
+          package: ${{ inputs.artifactname }}.zip
+  
+  deploy-aws:
+    permissions:
+    id-token: write
+    contents: read
+    runs-on: ubuntu-latest
+    if: github.ref == 'refs/heads/main' || github.ref == 'refs/heads/master'
+    needs: build
+    environment: ${{ inputs.environment }}
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+      
+      - name: Download artifact
+        uses: actions/download-artifact@v4
+        with:
+          name: ${{ inputs.artifactname }}
+      - name: Mostrar variable
+        run: |
+          echo "version en ${{vars.VARIABLE_GITHUB}}"
+          echo "Environment: ${{ inputs.environment }}"
+          echo "Artifact name: ${{ inputs.artifactname }}"
+          echo "Webapp name: ${{ vars.WEBAPP_NAME }}"
+
+      - name: Configure AWS credentials
+        uses: aws-actions/configure-aws-credentials@v4
+        with:
+          role-to-assume: ${{ secrets.OIDC_AWS_ARN }}
+          aws-region: us-east-1
+
+      - name: Deploy to AWS lambda
+        run: |
+          aws lambda update-function-configuration --function-name ${{ vars.LAMBDA_NAME }} --handler ${{ env.LAMBDA_HEADER }} --runtime ${{ env.LAMBDA_RUNTIME }}
+          aws lambda wait function-updated --function-name ${{ vars.LAMBDA_NAME }}
+          aws lambda update-function-code --function-name ${{ vars.LAMBDA_NAME }} --zip-file fileb://${{ inputs.artifactname }}.zip --publish
+          aws lambda wait function-updated --function-name ${{ vars.LAMBDA_NAME }}

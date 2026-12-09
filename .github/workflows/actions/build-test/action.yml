@@ -1,0 +1,40 @@
+name: Build and test
+description: Build and test .NET projects
+
+inputs: 
+  dotnetversion:
+    description: 'Version to build'
+    required: false
+    default: '9.0.x'
+    type: string
+  run-tests:
+    description: 'Run tests'
+    required: false
+    default: 'true'
+    type: boolean
+  buildconfiguration:
+    description: 'Build configuration'
+    required: false
+    default: 'Release'
+    type: string
+
+runs:
+  using: "composite"
+  steps:
+    - name: Checkout code
+      uses: actions/checkout@v7
+
+    - name: Install dotnet
+      uses: actions/setup-dotnet@v5
+      with:
+        dotnet-version: ${{ inputs.dotnetversion }}
+
+    - name: Restore
+      run: dotnet restore
+
+    - name: Build
+      run: dotnet build --configuration ${{ inputs.buildconfiguration }}
+
+    - name: Test
+      if: ${{ inputs.run-tests == 'true' }}
+      run: dotnet test --configuration ${{ inputs.buildconfiguration }} --no-build --verbosity normal
