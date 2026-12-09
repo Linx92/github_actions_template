@@ -6,7 +6,7 @@ on:
       dotnetversion:
         description: 'Version to build'
         required: false
-        default: '9.0.x'
+        default: '10.0.x'
         type: string
       artifactname:
         description: 'Artifact name'
@@ -33,7 +33,7 @@ on:
 
 env:
   LAMBDA_HEADER: 'biblioteca-api-github-actions::biblioteca-api-github-actions_Function::FunctionHandler'
-  LAMBDA_RUNTIME: 'dotnet8'
+  LAMBDA_RUNTIME: 'dotnet10'
 
 
 jobs:
