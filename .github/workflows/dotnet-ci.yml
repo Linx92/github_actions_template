@@ -134,8 +134,8 @@ jobs:
   
   deploy-aws:
     permissions:
-    id-token: write
-    contents: read
+      id-token: write
+      contents: read
     runs-on: ubuntu-latest
     if: github.ref == 'refs/heads/main' || github.ref == 'refs/heads/master'
     needs: build
