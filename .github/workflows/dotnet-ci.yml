@@ -126,6 +126,13 @@ jobs:
         uses: azure/login@v2
         with:
           creds: ${{ secrets.SERVICE_PRINCIPAL }}
+
+      - name: Verify App Service
+        run: |
+              az webapp show \
+                --name "${{ vars.WEBAPP_NAME }}" \
+                --resource-group "rg-biblioteca"
+
       - name: Deploy to Azure Web App
         uses: azure/webapps-deploy@v3
         with:
