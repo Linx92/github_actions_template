@@ -31,10 +31,13 @@ runs:
 
     - name: Restore
       run: dotnet restore
+      shell: bash
 
     - name: Build
       run: dotnet build --configuration ${{ inputs.buildconfiguration }}
-
+      shell: bash
+      
     - name: Test
       if: ${{ inputs.run-tests == 'true' }}
       run: dotnet test --configuration ${{ inputs.buildconfiguration }} --no-build --verbosity normal
+      shell: bash
